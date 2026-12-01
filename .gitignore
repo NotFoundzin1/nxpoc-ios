@@ -18,3 +18,5 @@ nxnative/
 ipas/
 guest/out/
 ci-logs/
+__pycache__/
+*.pyc
