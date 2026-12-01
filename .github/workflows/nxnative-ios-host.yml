@@ -10,8 +10,8 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Runner label. xcode-27 is the image upstream's CI uses (macOS 27, Xcode 27.2)
-        default: xcode-27
+        description: Runner label. macos-26-intel (Xcode 26.6) is the newest image this account gets (runner-probe, 2026-12-01); xcode-27 is upstream's
+        default: macos-26-intel
         type: string
       game:
         description: Game profile the host is built for (dm/games/<id>); no game files are used
