@@ -16,3 +16,5 @@ romfs/
 *.metallib
 nxnative/
 ipas/
+guest/out/
+ci-logs/

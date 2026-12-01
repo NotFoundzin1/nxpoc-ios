@@ -1,0 +1,22 @@
+# Profile of the synthetic guest (ios-poc/guest): no game, no SDK. Used with DM_GAMES_DIR pointing at ios-poc/profiles/games.
+# Format: key <TAB> value (nxnative dm/games/README.md).
+
+# ---- Identity ----
+title_id	0100F00D0000A000
+program_id	0100F00D0000A000
+
+# ---- App ----
+name	nxnative synthetic guest
+ipa	NxGuest.ipa
+app_category	public.app-category.developer-tools
+
+# ---- Files ----
+# one module, no sdk: the guest exports the boot symbols itself
+modules	main
+romfs_marker	guest.txt
+
+# ---- Memory: small, the guest asks for a 32 MB heap ----
+mem_reserve	0x40000000
+mem_alias	0x10000000
+mem_stack	0x4000000
+app_pool	0x20000000

@@ -3,6 +3,7 @@ name: nxnative-ios-host
 #   1. compile_check.py: every host source (HLE services, loader, NVN-on-Metal, shaders, pipelines, audio, input, DualSense, threads, crash handler, logs) for the iPhone SDK
 #   2. build_smoke.py: the production Xcode project (Swift launcher included) built and linked, resources staged, unsigned
 #   3. validation of the linked Mach-O, and the app kept as an artifact
+#   4. the synthetic guest (guest/, built and rewritten on Linux) inside the same production app, signed ad hoc with the memory entitlements: NxGuest.ipa, runnable on the device
 # Upstream's CI already runs the host unit tests and the Mac builds green at the pinned commit on the same image; they are not repeated here.
 # Manual only (macOS minutes count 10x in a private repository). Estimate: about 10-15 minutes.
 on:
@@ -25,7 +26,32 @@ defaults:
   run:
     shell: bash   # bash -eo pipefail: a failing command before | tee fails the step
 jobs:
+  guest:
+    name: Synthetic guest built and rewritten (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: nxnative at the pinned commit, with our patches
+        run: bash scripts/fetch_nxnative.sh
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Toolchain
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq clang lld llvm > /dev/null
+          python -m pip install lz4 "capstone>=5,<6"
+          clang --version | head -1
+      - name: Guest module and its rewrite
+        run: LLVM_BIN=/usr/bin bash guest/build_guest.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guest-rewritten
+          path: guest/out/rewritten/
+          retention-days: 14
+
   host:
+    needs: guest
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
     env:
@@ -89,6 +115,22 @@ jobs:
           [ "$nx" = __TEXT ] || { echo "::error::executable segments: $nx (expected only __TEXT)"; exit 1; }
           if otool -L "$exe" | tail -n +2 | grep -vE '^\s+(/System/Library/|/usr/lib/|@rpath/libswift)'; then echo "::error::non-system library linked"; exit 1; fi
           ditto -c -k --keepParent "$app" logs/DmIOS-smoke-unsigned.app.zip
+      - uses: actions/download-artifact@v5
+        with:
+          name: guest-rewritten
+          path: guest/out/rewritten
+      - name: 4. The synthetic guest in the production app, as an IPA
+        env:
+          DM_GAMES_DIR: ${{ github.workspace }}/profiles/games
+          GAME: 0100F00D0000A000
+          DM_GAME: 0100F00D0000A000
+        run: |
+          python3 scripts/build_guest_ipa.py --nxnative nxnative --rewritten guest/out/rewritten --output "$RUNNER_TEMP/guest-app" 2>&1 | tee logs/guest-build.log
+          ipa="$RUNNER_TEMP/guest-app/NxGuest.ipa"; cp "$ipa" logs/
+          app="$RUNNER_TEMP/guest-app/derived/Build/Products/Release-iphoneos/DmIOS.app"
+          exe="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          { echo "== guest app"; vtool -show-build "$exe"; otool -l "$exe" | grep -E 'sectname __dm' | sort -u
+            codesign -d --entitlements - --xml "$app" | plutil -p -; cat "$app/dm/env.txt" | grep -v '^#'; shasum -a 256 "$ipa"; } 2>&1 | tee logs/guest-validate.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
