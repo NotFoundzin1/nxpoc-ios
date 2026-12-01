@@ -9,7 +9,7 @@ rm -rf build out && mkdir -p build out
 "${CC[@]}" -fobjc-arc -O2 -Wall -Werror -Wno-deprecated-declarations -c src/main.m -o build/main.o
 "${CC[@]}" -c src/embed.S -o build/embed.o
 "${CC[@]}" -o build/NxPoc build/main.o build/embed.o -Wl,-segprot,__POCW,rw,rw \
-  -framework UIKit -framework Foundation -framework Metal -framework QuartzCore -framework GameController -framework Security
+  -framework UIKit -framework Foundation -framework CoreGraphics -framework Metal -framework QuartzCore -framework GameController -framework Security
 
 check() {   # validation of the executable: arm64, iOS platform, a single executable segment, system libraries only
   local exe=$1

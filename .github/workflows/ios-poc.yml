@@ -14,8 +14,10 @@ jobs:
   build:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer   # newest Xcode on the image (iOS 26 SDK); nxnative wants 27.2
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Toolchain survey (answers the build plan's open questions)
         run: |
           sw_vers
