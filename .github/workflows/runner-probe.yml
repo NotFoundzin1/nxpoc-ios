@@ -1,0 +1,19 @@
+name: runner-probe
+# Which macOS runner labels this account gets, and which Xcode each has. Prints and exits; nothing is built.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [macos-26, macos-15, macos-14, macos-latest, macos-26-intel, macos-15-intel, xcode-27]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "label ${{ matrix.label }}: $(uname -m), macOS $(sw_vers -productVersion)"
+          ls -d /Applications/Xcode*.app | xargs -n1 basename | tr '\n' ' '; echo
+          xcodebuild -version | head -1
