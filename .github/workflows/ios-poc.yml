@@ -1,0 +1,28 @@
+name: ios-poc
+# Manual only: macOS minutes count 10x against the private repository's quota.
+on:
+  workflow_dispatch:
+concurrency:
+  group: ios-poc
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain survey (answers the build plan's open questions)
+        run: |
+          sw_vers
+          xcodebuild -version
+          ls -d /Applications/Xcode*.app
+          echo "iPhoneOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+          xcrun -f metal 2>/dev/null && xcrun metal --version 2>/dev/null | head -2 || echo "metal compiler: not installed (MetalToolchain component)"
+          which xcodegen || echo "xcodegen: not installed"
+      - name: Build and validate
+        run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NxPoc-ipas
+          path: out/
+          retention-days: 14

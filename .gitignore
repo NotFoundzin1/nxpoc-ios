@@ -1,0 +1,16 @@
+# Build output
+build/
+out/
+*.ipa
+*.o
+# Never commit game content
+*.nsp
+*.xci
+*.nup
+*.nso
+*.nca
+*.rar
+exefs/
+romfs/
+*-work/
+*.metallib
