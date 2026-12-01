@@ -1,0 +1,23 @@
+# Profiling preset for an nxnative iOS build. Copy to Documents/env.txt (Files app), or bundle it with build_ipa.sh's DM_ENV_FILE.
+# One KEY=VALUE per line. Relative paths go under Documents (patch 0002 for the fopen'd ones; DM_MEMSTAT already did).
+# Analyse the run afterwards with: python3 tools/frame_report.py --dir <the copied Documents folder>
+#
+# Per-frame timing rows (@frame_ms, @presented_ms, @gpu_ms, @sub_cpu_ms, @draws, @t_s...) without the call counts (2/3 smaller)
+DM_NVN_TSV=frames.tsv
+DM_NVN_TSV_CALLS=0
+# Memory accounting once per second (footprint, Metal, by region class); the region walk every 10 s keeps its CPU cost low
+DM_MEMSTAT=memstat.tsv
+DM_MEMSTAT_WALK=10
+# Boot timing: loader, Metal libraries, pipelines, first present
+DM_BOOTPROF=1
+# Every draw that waited more than 20 ms for its pipeline, and why no stand-in served it
+DM_PSO_WAITLOG=1
+# When nothing has been presented for 1 s (from second 20 on): every guest thread's wait, last SVC, pc and lr
+DM_HITCH_DUMP=1000:20
+# Shaders the library lacks (for the next build)
+DM_NVN_MISSING_KEYS=shader_missing.txt
+# On-screen frame-rate counter
+DM_SHOW_FPS=1
+# The long-frame log (frames over 20 ms or GPU over 16.7 ms) is on by default; DM_LONGFRAME=0 turns it off.
+# For benchmarks only: Apple's Metal HUD costs GPU time, leave it off
+DM_METAL_HUD=0

@@ -1,0 +1,97 @@
+name: nxnative-ios-host
+# The real nxnative iOS host (not a demo), compiled and linked for iPhoneOS with synthetic embedded modules, no game files:
+#   1. compile_check.py: every host source (HLE services, loader, NVN-on-Metal, shaders, pipelines, audio, input, DualSense, threads, crash handler, logs) for the iPhone SDK
+#   2. build_smoke.py: the production Xcode project (Swift launcher included) built and linked, resources staged, unsigned
+#   3. validation of the linked Mach-O, and the app kept as an artifact
+# Upstream's CI already runs the host unit tests and the Mac builds green at the pinned commit on the same image; they are not repeated here.
+# Manual only (macOS minutes count 10x in a private repository). Estimate: about 10-15 minutes.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label. xcode-27 is the image upstream's CI uses (macOS 27, Xcode 27.2)
+        default: xcode-27
+        type: string
+      game:
+        description: Game profile the host is built for (dm/games/<id>); no game files are used
+        default: 0400486024DEC000
+        type: string
+concurrency:
+  group: nxnative-ios-host
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash   # bash -eo pipefail: a failing command before | tee fails the step
+jobs:
+  host:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    env:
+      GAME: ${{ inputs.game }}
+      DM_GAME: ${{ inputs.game }}
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v5
+      - name: Select Xcode 27.2 (the toolchain nxnative supports), else report what the image has
+        run: |
+          if [ -d /Applications/Xcode_27.2.app ]; then echo "DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer" >> "$GITHUB_ENV"; echo "Xcode 27.2 selected";
+          else echo "::warning::Xcode 27.2 is not on this image; using $(xcode-select -p)"; ls -d /Applications/Xcode*.app; fi
+      - name: Toolchain survey
+        run: |
+          sw_vers; uname -m; xcodebuild -version
+          echo "iPhoneOS SDK $(xcrun --sdk iphoneos --show-sdk-version)"
+      - name: Metal toolchain (a separate Xcode component)
+        run: xcrun -f metal > /dev/null 2>&1 && xcrun metal --version | head -1 || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version | head -1; }
+      - name: nxnative at the pinned commit, with our patches
+        run: bash scripts/fetch_nxnative.sh
+      - name: Metal compiler against dmsh_chain.lock (report only)
+        continue-on-error: true
+        working-directory: nxnative
+        run: python3 dm/gfx/tools/own_compilers.py --check-metal
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: .github/workflows/nxnative-ios-host.yml
+      - name: Python packages
+        run: python -m pip install lz4 "capstone>=5,<6" fonttools
+      - name: XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      - name: 1. Every iOS host source compiled for the iPhone SDK
+        working-directory: nxnative
+        run: |
+          mkdir -p ../logs
+          python3 dm/ios/tools/compile_check.py 2>&1 | tee ../logs/ios-compile.log
+      - name: 2. Production iOS project built and linked (synthetic modules, unsigned)
+        working-directory: nxnative
+        run: python3 dm/ios/tools/build_smoke.py --output "$RUNNER_TEMP/ios-smoke" 2>&1 | tee ../logs/ios-build.log
+      - name: 3. Validate the linked app
+        run: |
+          app="$RUNNER_TEMP/ios-smoke/derived/Build/Products/Release-iphoneos/DmIOS.app"
+          exe="$app/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")"
+          {
+            echo "== $exe ($(du -h "$exe" | cut -f1))"
+            lipo -info "$exe"
+            vtool -show-build "$exe"
+            echo "== segments (name, initprot)"
+            otool -l "$exe" | awk '/^ *segname/{n=$2} /^ *initprot/{print n, $2}' | sort -u
+            echo "== executable segments"
+            otool -l "$exe" | awk '/^ *segname/{n=$2} /^ *initprot/{print n, $2}' | while read -r n p; do if (( p & 4 )); then echo "$n"; fi; done | sort -u
+            echo "== linked libraries"; otool -L "$exe"
+            echo "== embedded module sections"; otool -l "$exe" | grep -E 'sectname __dm' | sort -u
+            echo "== frameworks used by the host build"; otool -L "$exe" | grep -oE '[A-Za-z0-9]+\.framework' | sort -u | xargs
+          } 2>&1 | tee logs/validate.txt
+          vtool -show-build "$exe" | grep -q 'platform IOS'
+          nx=$(otool -l "$exe" | awk '/^ *segname/{n=$2} /^ *initprot/{print n, $2}' | while read -r n p; do if (( p & 4 )); then echo "$n"; fi; done | sort -u | xargs)
+          [ "$nx" = __TEXT ] || { echo "::error::executable segments: $nx (expected only __TEXT)"; exit 1; }
+          if otool -L "$exe" | tail -n +2 | grep -vE '^\s+(/System/Library/|/usr/lib/|@rpath/libswift)'; then echo "::error::non-system library linked"; exit 1; fi
+          ditto -c -k --keepParent "$app" logs/DmIOS-smoke-unsigned.app.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nxnative-ios-host-${{ inputs.game }}
+          path: logs/
+          retention-days: 14

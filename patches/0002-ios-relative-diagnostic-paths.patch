@@ -1,0 +1,21 @@
+diff --git a/dm/ios/Sources/main.m b/dm/ios/Sources/main.m
+index 1fa7643..8f01b18 100644
+--- a/dm/ios/Sources/main.m
++++ b/dm/ios/Sources/main.m
+@@ -173,6 +173,16 @@ static int boot_env(void) {
+             if (!getenv(k.UTF8String)) { setenv(k.UTF8String, v.UTF8String, 0); [from_file addObject:k]; fprintf(stderr, "boot: env %s=%s (%s)\n", k.UTF8String, v.UTF8String, ef.lastPathComponent.UTF8String); }
+         }
+     }
++    // Diagnostic output files opened with fopen() by the host: an app's working directory is '/', where nothing can be written, so a relative path (DM_NVN_TSV=frames.tsv in
++    // env.txt) failed with "[RED] cannot open". Resolve it under Documents, as DM_MEMSTAT already is; absolute paths are left as they are
++    for (NSString *k in @[@"DM_NVN_TSV", @"DM_NVN_MISSING_KEYS", @"DM_PSO_RECORD", @"DM_NVN_SHDUMP", @"DM_JIT_MISS_DUMP"]) {
++        const char *v = getenv(k.UTF8String);
++        if (v && *v && *v != '/') {
++            NSString *full = [doc stringByAppendingPathComponent:@(v)];
++            setenv(k.UTF8String, full.fileSystemRepresentation, 1);
++            fprintf(stderr, "boot: env %s resolved under Documents: %s\n", k.UTF8String, full.fileSystemRepresentation);
++        }
++    }
+     setenv("DM_ENV_FILE_KEYS", [from_file componentsJoinedByString:@" "].UTF8String, 1);   // the launcher keeps what an env file set (LauncherSettings.swift)
+     setenv("DM_ENV_LAUNCH_KEYS", [from_launch componentsJoinedByString:@" "].UTF8String, 1);   // and what the launch environment set (docs/frontends.md, Saved choices)
+     dm_session_events_init(doc.fileSystemRepresentation, NULL, 1);   // before program_env so missing/invalid RomFS writes boot_failed (relative paths under Documents)
