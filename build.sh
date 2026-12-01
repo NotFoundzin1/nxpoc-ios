@@ -16,7 +16,7 @@ check() {   # validation of the executable: arm64, iOS platform, a single execut
   lipo -info "$exe"
   vtool -show-build "$exe" | grep -E 'platform|minos|sdk'
   vtool -show-build "$exe" | grep -q 'platform IOS' || { echo "not an iOS binary"; exit 1; }
-  local nx; nx=$(otool -l "$exe" | awk '/^ *segname/{n=$2} /^ *initprot/{print n, $2}' | while read -r n p; do (( p & 4 )) && echo "$n"; done | sort -u | xargs)
+  local nx; nx=$(otool -l "$exe" | awk '/^ *segname/{n=$2} /^ *initprot/{print n, $2}' | while read -r n p; do if (( p & 4 )); then echo "$n"; fi; done | sort -u | xargs)
   echo "segments with execute permission: $nx"
   [ "$nx" = __TEXT ] || { echo "expected only __TEXT to be executable"; exit 1; }
   otool -l "$exe" | grep -A3 'segname __POCW' | head -4
