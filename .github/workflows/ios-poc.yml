@@ -2,12 +2,17 @@ name: ios-poc
 # Manual only: macOS minutes count 10x against the private repository's quota.
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner label (macos-latest is arm64; macos-15-intel is a separate, x86 pool that still builds for iPhone arm64)
+        default: macos-15-intel
+        type: string
 concurrency:
   group: ios-poc
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
